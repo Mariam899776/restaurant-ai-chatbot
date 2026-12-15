@@ -203,3 +203,15 @@ messages with it.
 - The full flow was also driven in a real browser: open the chat, ask a question, read the answer,
   log in, edit the menu, and open the questions tab.
 - Both pages were checked at laptop size (1440 wide) and phone size (390 wide).
+
+## Tests
+
+There are no automated tests. The flows were checked by hand: the owner login, editing a menu item and seeing it on the chat side, a question the data answers, and a question it does not know.
+
+## How this was built
+
+I chose the idea, wrote the requirements and decided what shipped.
+An AI assistant wrote a large part of the code with me, including most of the first drafts.
+I reviewed every file, ran the app and the tests, and fixed what broke.
+When something did not match what I wanted, I changed it or had it redone.
+The limits above are things I ran into while testing, not guesses.
