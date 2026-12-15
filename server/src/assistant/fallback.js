@@ -9,6 +9,8 @@ import { hoursForDay, todaySummary, WEEKDAYS, WEEKDAYS_AR } from '../time.js';
  * net when the LLM call fails, so the chat always answers something sensible.
  */
 
+// Words that carry no meaning for matching. Without them a question about the opening
+// hours would match any sentence containing "the" or "open".
 const STOPWORDS = new Set([
   'the', 'and', 'with', 'for', 'our', 'you', 'your', 'have', 'has', 'are', 'was',
   'does', 'did', 'can', 'what', 'how', 'much', 'any', 'all', 'from', 'this', 'that',

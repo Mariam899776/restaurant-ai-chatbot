@@ -41,6 +41,8 @@ function readMenuItem(body) {
 
 // ---------------------------------------------------------------- auth
 
+// Owner sign in. The password is checked against a scrypt hash and the answer is a
+// session token the client sends back on every owner request.
 ownerRouter.post('/login', (req, res) => {
   const email = readText(req.body?.email, 200).toLowerCase();
   const password = String(req.body?.password ?? '');
