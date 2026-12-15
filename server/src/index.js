@@ -10,7 +10,18 @@ import { ownerRouter } from './routes/owner.js';
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 const app = express();
-app.use(cors());
+
+// In production this server also serves the built client, so it needs no CORS.
+// The Vite dev port is allowed so `npm run dev` works, and ALLOWED_ORIGINS adds more.
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:5173')
+  .split(',').map((o) => o.trim()).filter(Boolean);
+app.use(cors({
+  origin(origin, cb) {
+    if (!origin) return cb(null, true);
+    return cb(null, allowedOrigins.includes(origin));
+  },
+  credentials: false
+}));
 app.use(express.json({ limit: '32kb' }));
 
 app.get('/api/health', (req, res) => res.json({ ok: true }));
