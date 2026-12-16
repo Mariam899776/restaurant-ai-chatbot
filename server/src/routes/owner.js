@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db } from '../db.js';
 import { createSession, deleteSession, requireOwner, verifyPassword } from '../auth.js';
 import { getFaqs, getHours, getMenuItems, getRestaurantById } from '../store.js';
+import { clearAttempts, clientIp, tooManyAttempts } from '../rate-limit.js';
 
 export const ownerRouter = Router();
 
@@ -48,10 +49,18 @@ ownerRouter.post('/login', (req, res) => {
   const password = String(req.body?.password ?? '');
   if (!email || !password) return res.status(400).json({ error: 'email_and_password_required' });
 
+  // Ten tries per address and email every fifteen minutes, so the password cannot be
+  // guessed and each wrong try cannot keep costing a hash.
+  const attemptKey = `${clientIp(req)}|${email}`;
+  if (tooManyAttempts(attemptKey)) {
+    return res.status(429).json({ error: 'too_many_attempts', message: 'Too many tries. Wait fifteen minutes and try again.' });
+  }
+
   const owner = db.prepare('SELECT * FROM owners WHERE email = ?').get(email);
   if (!owner || !verifyPassword(password, owner.password_hash)) {
     return res.status(401).json({ error: 'wrong_email_or_password' });
   }
+  clearAttempts(attemptKey);
 
   const restaurant = getRestaurantById(owner.restaurant_id);
   const token = createSession(owner.id);

@@ -18,6 +18,7 @@ dashboard, keeps that data up to date, and sees which questions customers actual
   in. It never makes up a dish, a price or an opening time, and it says so when it does not know.
 - **Works with or without an AI key.** With an API key, answers come from a language model. Without
   one, a small keyword engine answers from the same data, so the demo runs with no signup.
+- **Owner sign-in is rate limited**: ten tries per address and email every fifteen minutes, and a correct password clears the count.
 - **Owner dashboard**: edit menu items (name, price, description, category, available or not), set
   opening hours for all seven days, write custom FAQ answers, and see the top questions from the last
   30 days with a count for each.
