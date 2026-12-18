@@ -3,7 +3,7 @@
 An AI assistant for a small restaurant or café.
 
 **Live:** https://restaurant-ai-chatbot-six.vercel.app — the chat page is the front door, and the
-owner dashboard is at `/owner` (demo login: `owner@cafenoor.test` / `demo1234`).
+owner dashboard is at `/owner` (demo login, a demo account: `owner@cafenoor.test` / `demo1234`).
 
 Customers open the website, ask "are you open now?", "how much is the flat white?" or "بتوصلوا؟", and
 the assistant answers from the restaurant's own menu, opening hours and FAQ. The owner logs into a
@@ -217,9 +217,9 @@ The app runs on Vercel as one project with two services: the Express API answers
 and the built React client serves everything else, both from a free Neon Postgres database.
 `vercel.json` at the repository root declares the two services.
 
-Known limitation: opening a client route directly, such as `/owner` typed into the address bar,
-returns a 404 from the host. The app's own navigation works, so the dashboard is reachable by
-clicking through from the chat page, and the fix is a rewrite on the client service.
+The client is a single-page app, so the host rewrites any path that is not a file to
+`index.html` and the app's own router decides what to show. That is what makes a direct link to
+`/owner` work as well as clicking through from the chat page.
 
 ## How this was built
 
