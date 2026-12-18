@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import express from 'express';
+import { ready } from './db.js';
 import { publicRouter } from './routes/public.js';
 import { ownerRouter } from './routes/owner.js';
 
@@ -23,6 +24,11 @@ app.use(cors({
   credentials: false
 }));
 app.use(express.json({ limit: '32kb' }));
+
+// The tables are created before the first request is answered, once per cold start.
+app.use((req, res, next) => {
+  ready().then(() => next()).catch(next);
+});
 
 app.get('/api/health', (req, res) => res.json({ ok: true }));
 app.use('/api/public', publicRouter);
@@ -44,7 +50,14 @@ app.use((error, req, res, next) => {
   res.status(500).json({ error: 'server_error' });
 });
 
-const port = Number(process.env.PORT || 4000);
-app.listen(port, () => {
-  console.log(`TableTalk API running on http://localhost:${port}`);
-});
+// On a laptop the app is its own server; a host that runs functions imports the app and
+// calls it per request instead.
+if (process.env.VERCEL !== '1') {
+  const port = Number(process.env.PORT || 4000);
+  app.listen(port, () => {
+    console.log(`TableTalk API running on http://localhost:${port}`);
+  });
+}
+
+export default app;
+export { app };

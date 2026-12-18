@@ -44,7 +44,7 @@ function readMenuItem(body) {
 
 // Owner sign in. The password is checked against a scrypt hash and the answer is a
 // session token the client sends back on every owner request.
-ownerRouter.post('/login', (req, res) => {
+ownerRouter.post('/login', async (req, res) => {
   const email = readText(req.body?.email, 200).toLowerCase();
   const password = String(req.body?.password ?? '');
   if (!email || !password) return res.status(400).json({ error: 'email_and_password_required' });
@@ -56,14 +56,14 @@ ownerRouter.post('/login', (req, res) => {
     return res.status(429).json({ error: 'too_many_attempts', message: 'Too many tries. Wait fifteen minutes and try again.' });
   }
 
-  const owner = db.prepare('SELECT * FROM owners WHERE email = ?').get(email);
+  const owner = await db.prepare('SELECT * FROM owners WHERE email = ?').get(email);
   if (!owner || !verifyPassword(password, owner.password_hash)) {
     return res.status(401).json({ error: 'wrong_email_or_password' });
   }
   clearAttempts(attemptKey);
 
-  const restaurant = getRestaurantById(owner.restaurant_id);
-  const token = createSession(owner.id);
+  const restaurant = await getRestaurantById(owner.restaurant_id);
+  const token = await createSession(owner.id);
 
   res.json({
     token,
@@ -76,14 +76,14 @@ ownerRouter.post('/login', (req, res) => {
   });
 });
 
-ownerRouter.post('/logout', requireOwner, (req, res) => {
+ownerRouter.post('/logout', requireOwner, async (req, res) => {
   const header = req.headers.authorization || '';
-  deleteSession(header.replace('Bearer ', '').trim());
+  await deleteSession(header.replace('Bearer ', '').trim());
   res.json({ ok: true });
 });
 
-ownerRouter.get('/me', requireOwner, (req, res) => {
-  const restaurant = getRestaurantById(req.restaurantId);
+ownerRouter.get('/me', requireOwner, async (req, res) => {
+  const restaurant = await getRestaurantById(req.restaurantId);
   res.json({
     owner: { email: req.owner.email },
     restaurant: {
@@ -98,32 +98,33 @@ ownerRouter.get('/me', requireOwner, (req, res) => {
 
 // ---------------------------------------------------------------- menu
 
-ownerRouter.get('/menu-items', requireOwner, (req, res) => {
-  res.json({ items: getMenuItems(req.restaurantId) });
+ownerRouter.get('/menu-items', requireOwner, async (req, res) => {
+  res.json({ items: await getMenuItems(req.restaurantId) });
 });
 
-ownerRouter.post('/menu-items', requireOwner, (req, res) => {
+ownerRouter.post('/menu-items', requireOwner, async (req, res) => {
   const item = readMenuItem(req.body);
   if (item.error) return res.status(400).json({ error: item.error });
 
-  const nextOrder =
-    db
+  const nextOrder = (
+    await db
       .prepare('SELECT COALESCE(MAX(sort_order), 0) + 1 AS next FROM menu_items WHERE restaurant_id = ?')
-      .get(req.restaurantId).next;
+      .get(req.restaurantId)
+  ).next;
 
-  const info = db
+  const info = await db
     .prepare(
       `INSERT INTO menu_items (restaurant_id, name, description, price, category, available, sort_order)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(req.restaurantId, item.name, item.description, item.price, item.category, item.available, nextOrder);
 
-  const created = db.prepare('SELECT * FROM menu_items WHERE id = ?').get(info.lastInsertRowid);
+  const created = await db.prepare('SELECT * FROM menu_items WHERE id = ?').get(info.lastInsertRowid);
   res.status(201).json({ item: created });
 });
 
-ownerRouter.patch('/menu-items/:id', requireOwner, (req, res) => {
-  const existing = db
+ownerRouter.patch('/menu-items/:id', requireOwner, async (req, res) => {
+  const existing = await db
     .prepare('SELECT * FROM menu_items WHERE id = ? AND restaurant_id = ?')
     .get(req.params.id, req.restaurantId);
   if (!existing) return res.status(404).json({ error: 'item_not_found' });
@@ -131,16 +132,16 @@ ownerRouter.patch('/menu-items/:id', requireOwner, (req, res) => {
   const item = readMenuItem({ ...existing, ...req.body });
   if (item.error) return res.status(400).json({ error: item.error });
 
-  db.prepare(
+  await db.prepare(
     `UPDATE menu_items SET name = ?, description = ?, price = ?, category = ?, available = ?
       WHERE id = ? AND restaurant_id = ?`,
   ).run(item.name, item.description, item.price, item.category, item.available, existing.id, req.restaurantId);
 
-  res.json({ item: db.prepare('SELECT * FROM menu_items WHERE id = ?').get(existing.id) });
+  res.json({ item: await db.prepare('SELECT * FROM menu_items WHERE id = ?').get(existing.id) });
 });
 
-ownerRouter.delete('/menu-items/:id', requireOwner, (req, res) => {
-  const info = db
+ownerRouter.delete('/menu-items/:id', requireOwner, async (req, res) => {
+  const info = await db
     .prepare('DELETE FROM menu_items WHERE id = ? AND restaurant_id = ?')
     .run(req.params.id, req.restaurantId);
   if (!info.changes) return res.status(404).json({ error: 'item_not_found' });
@@ -149,11 +150,11 @@ ownerRouter.delete('/menu-items/:id', requireOwner, (req, res) => {
 
 // ---------------------------------------------------------------- hours
 
-ownerRouter.get('/hours', requireOwner, (req, res) => {
-  res.json({ hours: getHours(req.restaurantId) });
+ownerRouter.get('/hours', requireOwner, async (req, res) => {
+  res.json({ hours: await getHours(req.restaurantId) });
 });
 
-ownerRouter.put('/hours', requireOwner, (req, res) => {
+ownerRouter.put('/hours', requireOwner, async (req, res) => {
   const rows = Array.isArray(req.body?.hours) ? req.body.hours : null;
   if (!rows) return res.status(400).json({ error: 'hours_required' });
 
@@ -184,40 +185,38 @@ ownerRouter.put('/hours', requireOwner, (req, res) => {
      DO UPDATE SET opens = excluded.opens, closes = excluded.closes, closed = excluded.closed`,
   );
 
-  const saveAll = db.transaction((items) => {
-    for (const item of items) {
-      upsert.run(req.restaurantId, item.weekday, item.opens, item.closes, item.closed);
-    }
-  });
-  saveAll(clean);
+  for (const item of clean) {
+    await upsert.run(req.restaurantId, item.weekday, item.opens, item.closes, item.closed);
+  }
 
-  res.json({ hours: getHours(req.restaurantId) });
+  res.json({ hours: await getHours(req.restaurantId) });
 });
 
 // ---------------------------------------------------------------- FAQ
 
-ownerRouter.get('/faqs', requireOwner, (req, res) => {
-  res.json({ faqs: getFaqs(req.restaurantId) });
+ownerRouter.get('/faqs', requireOwner, async (req, res) => {
+  res.json({ faqs: await getFaqs(req.restaurantId) });
 });
 
-ownerRouter.post('/faqs', requireOwner, (req, res) => {
+ownerRouter.post('/faqs', requireOwner, async (req, res) => {
   const question = readText(req.body?.question, 200);
   const answer = readText(req.body?.answer, 600);
   if (!question || !answer) return res.status(400).json({ error: 'question_and_answer_required' });
 
-  const nextOrder =
-    db.prepare('SELECT COALESCE(MAX(sort_order), 0) + 1 AS next FROM faqs WHERE restaurant_id = ?')
-      .get(req.restaurantId).next;
+  const nextOrder = (
+    await db.prepare('SELECT COALESCE(MAX(sort_order), 0) + 1 AS next FROM faqs WHERE restaurant_id = ?')
+      .get(req.restaurantId)
+  ).next;
 
-  const info = db
+  const info = await db
     .prepare('INSERT INTO faqs (restaurant_id, question, answer, sort_order) VALUES (?, ?, ?, ?)')
     .run(req.restaurantId, question, answer, nextOrder);
 
-  res.status(201).json({ faq: db.prepare('SELECT * FROM faqs WHERE id = ?').get(info.lastInsertRowid) });
+  res.status(201).json({ faq: await db.prepare('SELECT * FROM faqs WHERE id = ?').get(info.lastInsertRowid) });
 });
 
-ownerRouter.patch('/faqs/:id', requireOwner, (req, res) => {
-  const existing = db
+ownerRouter.patch('/faqs/:id', requireOwner, async (req, res) => {
+  const existing = await db
     .prepare('SELECT * FROM faqs WHERE id = ? AND restaurant_id = ?')
     .get(req.params.id, req.restaurantId);
   if (!existing) return res.status(404).json({ error: 'faq_not_found' });
@@ -226,17 +225,17 @@ ownerRouter.patch('/faqs/:id', requireOwner, (req, res) => {
   const answer = readText(req.body?.answer ?? existing.answer, 600);
   if (!question || !answer) return res.status(400).json({ error: 'question_and_answer_required' });
 
-  db.prepare('UPDATE faqs SET question = ?, answer = ? WHERE id = ? AND restaurant_id = ?').run(
+  await db.prepare('UPDATE faqs SET question = ?, answer = ? WHERE id = ? AND restaurant_id = ?').run(
     question,
     answer,
     existing.id,
     req.restaurantId,
   );
-  res.json({ faq: db.prepare('SELECT * FROM faqs WHERE id = ?').get(existing.id) });
+  res.json({ faq: await db.prepare('SELECT * FROM faqs WHERE id = ?').get(existing.id) });
 });
 
-ownerRouter.delete('/faqs/:id', requireOwner, (req, res) => {
-  const info = db
+ownerRouter.delete('/faqs/:id', requireOwner, async (req, res) => {
+  const info = await db
     .prepare('DELETE FROM faqs WHERE id = ? AND restaurant_id = ?')
     .run(req.params.id, req.restaurantId);
   if (!info.changes) return res.status(404).json({ error: 'faq_not_found' });
@@ -246,12 +245,12 @@ ownerRouter.delete('/faqs/:id', requireOwner, (req, res) => {
 // ---------------------------------------------------------------- insights
 
 /** The questions customers actually asked, grouped after normalisation. */
-ownerRouter.get('/questions', requireOwner, (req, res) => {
+ownerRouter.get('/questions', requireOwner, async (req, res) => {
   const days = Math.min(Math.max(Number(req.query.days) || 30, 1), 365);
   const limit = Math.min(Math.max(Number(req.query.limit) || 8, 1), 50);
   const since = `-${days} days`;
 
-  const questions = db
+  const questions = await db
     .prepare(
       `SELECT question_key AS question,
               COUNT(*) AS count,
@@ -263,42 +262,48 @@ ownerRouter.get('/questions', requireOwner, (req, res) => {
                 ORDER BY m2.id DESC LIMIT 1) AS example
          FROM messages
         WHERE restaurant_id = ? AND role = 'user' AND question_key IS NOT NULL
-          AND created_at >= datetime('now', ?)
+          AND created_at >= now() - ?::interval
         GROUP BY question_key
         ORDER BY count DESC, last_asked DESC
         LIMIT ?`,
     )
     .all(req.restaurantId, since, limit);
 
-  const asked = db
-    .prepare(
-      `SELECT COUNT(*) AS count FROM messages
-        WHERE restaurant_id = ? AND role = 'user' AND created_at >= datetime('now', ?)`,
-    )
-    .get(req.restaurantId, since).count;
+  const asked = (
+    await db
+      .prepare(
+        `SELECT COUNT(*) AS count FROM messages
+        WHERE restaurant_id = ? AND role = 'user' AND created_at >= now() - ?::interval`,
+      )
+      .get(req.restaurantId, since)
+  ).count;
 
-  const chats = db
-    .prepare(
-      `SELECT COUNT(*) AS count FROM conversations
-        WHERE restaurant_id = ? AND started_at >= datetime('now', ?)`,
-    )
-    .get(req.restaurantId, since).count;
+  const chats = (
+    await db
+      .prepare(
+        `SELECT COUNT(*) AS count FROM conversations
+        WHERE restaurant_id = ? AND started_at >= now() - ?::interval`,
+      )
+      .get(req.restaurantId, since)
+  ).count;
 
   res.json({ questions, questionsAsked: asked, chats, days });
 });
 
-ownerRouter.get('/overview', requireOwner, (req, res) => {
-  const restaurant = getRestaurantById(req.restaurantId);
-  const menu = getMenuItems(req.restaurantId);
-  const faqs = getFaqs(req.restaurantId);
+ownerRouter.get('/overview', requireOwner, async (req, res) => {
+  const restaurant = await getRestaurantById(req.restaurantId);
+  const menu = await getMenuItems(req.restaurantId);
+  const faqs = await getFaqs(req.restaurantId);
   const since = '-30 days';
 
-  const chats = db
-    .prepare(
-      `SELECT COUNT(*) AS count FROM conversations
-        WHERE restaurant_id = ? AND started_at >= datetime('now', ?)`,
-    )
-    .get(req.restaurantId, since).count;
+  const chats = (
+    await db
+      .prepare(
+        `SELECT COUNT(*) AS count FROM conversations
+        WHERE restaurant_id = ? AND started_at >= now() - ?::interval`,
+      )
+      .get(req.restaurantId, since)
+  ).count;
 
   res.json({
     restaurant: {

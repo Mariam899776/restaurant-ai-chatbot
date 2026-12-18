@@ -21,10 +21,10 @@ export function verifyPassword(password, stored) {
   return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
 }
 
-export function createSession(ownerId) {
+export async function createSession(ownerId) {
   const token = crypto.randomBytes(32).toString('hex');
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000).toISOString();
-  db.prepare('INSERT INTO sessions (token, owner_id, expires_at) VALUES (?, ?, ?)').run(
+  await db.prepare('INSERT INTO sessions (token, owner_id, expires_at) VALUES (?, ?, ?)').run(
     token,
     ownerId,
     expiresAt,
@@ -32,13 +32,13 @@ export function createSession(ownerId) {
   return token;
 }
 
-export function deleteSession(token) {
-  db.prepare('DELETE FROM sessions WHERE token = ?').run(String(token || ''));
+export async function deleteSession(token) {
+  await db.prepare('DELETE FROM sessions WHERE token = ?').run(String(token || ''));
 }
 
-export function ownerFromToken(token) {
+export async function ownerFromToken(token) {
   if (!token) return null;
-  const row = db
+  const row = await db
     .prepare(
       `SELECT o.id AS owner_id, o.email, o.restaurant_id, r.slug, r.name, s.expires_at
          FROM sessions s
@@ -49,17 +49,17 @@ export function ownerFromToken(token) {
     .get(String(token));
   if (!row) return null;
   if (new Date(row.expires_at).getTime() < Date.now()) {
-    deleteSession(token);
+    await deleteSession(token);
     return null;
   }
   return row;
 }
 
 /** Express middleware: requires "Authorization: Bearer <token>". */
-export function requireOwner(req, res, next) {
+export async function requireOwner(req, res, next) {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
-  const owner = ownerFromToken(token);
+  const owner = await ownerFromToken(token);
   if (!owner) return res.status(401).json({ error: 'unauthorized' });
   req.owner = owner;
   req.restaurantId = owner.restaurant_id;

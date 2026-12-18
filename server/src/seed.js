@@ -1,5 +1,5 @@
 import './env.js';
-import { db } from './db.js';
+import { db, ready } from './db.js';
 import { hashPassword } from './auth.js';
 import { questionKey } from './text.js';
 
@@ -66,16 +66,17 @@ function timestamp(hoursAgo) {
   return date.toISOString().slice(0, 19).replace('T', ' ');
 }
 
-function seed() {
-  const run = db.transaction(() => {
-    // Deleting the restaurant cascades to its owners, menu, hours, FAQ,
-    // conversations and messages, so this is a clean reset every time.
-    db.prepare('DELETE FROM restaurants WHERE slug = ?').run(SLUG);
+async function seed() {
+  await ready();
+  // Deleting the restaurant cascades to its owners, menu, hours, FAQ,
+  // conversations and messages, so this is a clean reset every time.
+  await db.prepare('DELETE FROM restaurants WHERE slug = ?').run(SLUG);
 
-    const restaurantId = db
+  const restaurantId = (
+    await db
       .prepare(
         `INSERT INTO restaurants (slug, name, tagline, address, phone, currency)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
       )
       .run(
         SLUG,
@@ -84,68 +85,68 @@ function seed() {
         '12 Ahmed Orabi Street, Zagazig',
         '+20 100 123 4567',
         'EGP',
-      ).lastInsertRowid;
+      )
+  ).lastInsertRowid;
 
-    db.prepare('INSERT INTO owners (restaurant_id, email, password_hash) VALUES (?, ?, ?)').run(
-      restaurantId,
-      OWNER_EMAIL,
-      hashPassword(OWNER_PASSWORD),
-    );
+  await db.prepare('INSERT INTO owners (restaurant_id, email, password_hash) VALUES (?, ?, ?)').run(
+    restaurantId,
+    OWNER_EMAIL,
+    hashPassword(OWNER_PASSWORD),
+  );
 
-    const insertItem = db.prepare(
-      `INSERT INTO menu_items (restaurant_id, name, description, price, category, available, sort_order)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    );
-    MENU.forEach((item, index) => {
-      insertItem.run(restaurantId, item.name, item.description, item.price, item.category, 1, index + 1);
-    });
+  const insertItem = db.prepare(
+    `INSERT INTO menu_items (restaurant_id, name, description, price, category, available, sort_order)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  );
+  for (const [index, item] of MENU.entries()) {
+    await insertItem.run(restaurantId, item.name, item.description, item.price, item.category, 1, index + 1);
+  }
 
-    const insertHours = db.prepare(
-      `INSERT INTO opening_hours (restaurant_id, weekday, opens, closes, closed) VALUES (?, ?, ?, ?, ?)`,
-    );
-    for (const row of HOURS) {
-      insertHours.run(restaurantId, row.weekday, row.opens, row.closes, row.closed);
-    }
+  const insertHours = db.prepare(
+    `INSERT INTO opening_hours (restaurant_id, weekday, opens, closes, closed) VALUES (?, ?, ?, ?, ?)`,
+  );
+  for (const row of HOURS) {
+    await insertHours.run(restaurantId, row.weekday, row.opens, row.closes, row.closed);
+  }
 
-    const insertFaq = db.prepare(
-      'INSERT INTO faqs (restaurant_id, question, answer, sort_order) VALUES (?, ?, ?, ?)',
-    );
-    FAQS.forEach((faq, index) => {
-      insertFaq.run(restaurantId, faq.question, faq.answer, index + 1);
-    });
+  const insertFaq = db.prepare(
+    'INSERT INTO faqs (restaurant_id, question, answer, sort_order) VALUES (?, ?, ?, ?)',
+  );
+  for (const [index, faq] of FAQS.entries()) {
+    await insertFaq.run(restaurantId, faq.question, faq.answer, index + 1);
+  }
 
-    // A handful of past conversations, so the dashboard's "top questions"
-    // view has something to show before the first real visitor arrives.
-    const insertConversation = db.prepare(
-      'INSERT INTO conversations (restaurant_id, session_id, started_at) VALUES (?, ?, ?)',
-    );
-    const insertMessage = db.prepare(
-      `INSERT INTO messages (conversation_id, restaurant_id, role, content, question_key, source, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    );
+  // A handful of past conversations, so the dashboard's "top questions"
+  // view has something to show before the first real visitor arrives.
+  const insertConversation = db.prepare(
+    'INSERT INTO conversations (restaurant_id, session_id, started_at) VALUES (?, ?, ?) RETURNING id',
+  );
+  const insertMessage = db.prepare(
+    `INSERT INTO messages (conversation_id, restaurant_id, role, content, question_key, source, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  );
 
-    SAMPLE_CHATS.forEach((chat, index) => {
-      const startedAt = timestamp(chat.hoursAgo);
-      const conversationId = insertConversation.run(
-        restaurantId,
-        `demo-session-${index + 1}`,
-        startedAt,
-      ).lastInsertRowid;
+  for (const [index, chat] of SAMPLE_CHATS.entries()) {
+    const startedAt = timestamp(chat.hoursAgo);
+    const conversationId = (
+      await insertConversation.run(restaurantId, `demo-session-${index + 1}`, startedAt)
+    ).lastInsertRowid;
 
-      insertMessage.run(conversationId, restaurantId, 'user', chat.question, questionKey(chat.question), null, startedAt);
-      insertMessage.run(conversationId, restaurantId, 'assistant', chat.reply, null, 'fallback', startedAt);
-    });
-
-    return restaurantId;
-  });
-
-  const restaurantId = run();
+    await insertMessage.run(conversationId, restaurantId, 'user', chat.question, questionKey(chat.question), null, startedAt);
+    await insertMessage.run(conversationId, restaurantId, 'assistant', chat.reply, null, 'fallback', startedAt);
+  }
 
   console.log('Seeded Café Noor (restaurant id %d).', restaurantId);
   console.log(`  Owner login:  ${OWNER_EMAIL} / ${OWNER_PASSWORD}`);
   console.log(`  Menu items:   ${MENU.length}`);
   console.log(`  FAQ entries:  ${FAQS.length}`);
   console.log(`  Sample chats: ${SAMPLE_CHATS.length}`);
+  return restaurantId;
 }
 
-seed();
+export { seed };
+
+seed().then(() => process.exit(0)).catch((error) => {
+  console.error('[seed]', error.message);
+  process.exit(1);
+});

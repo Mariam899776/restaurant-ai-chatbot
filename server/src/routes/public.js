@@ -16,10 +16,10 @@ import {
 export const publicRouter = Router();
 
 /** Everything the public chat page needs, in one request. */
-function publicPayload(restaurant) {
-  const hours = getHours(restaurant.id);
-  const menu = getMenuItems(restaurant.id, { onlyAvailable: true });
-  const faqs = getFaqs(restaurant.id);
+async function publicPayload(restaurant) {
+  const hours = await getHours(restaurant.id);
+  const menu = await getMenuItems(restaurant.id, { onlyAvailable: true });
+  const faqs = await getFaqs(restaurant.id);
 
   return {
     restaurant: {
@@ -48,21 +48,29 @@ function publicPayload(restaurant) {
   };
 }
 
-publicRouter.get('/restaurant', (req, res) => {
-  const restaurant = getDefaultRestaurant();
-  if (!restaurant) return res.status(404).json({ error: 'no_restaurant_yet' });
-  res.json(publicPayload(restaurant));
+publicRouter.get('/restaurant', async (req, res, next) => {
+  try {
+    const restaurant = await getDefaultRestaurant();
+    if (!restaurant) return res.status(404).json({ error: 'no_restaurant_yet' });
+    res.json(await publicPayload(restaurant));
+  } catch (error) {
+    next(error);
+  }
 });
 
-publicRouter.get('/restaurant/:slug', (req, res) => {
-  const restaurant = getRestaurantBySlug(req.params.slug);
-  if (!restaurant) return res.status(404).json({ error: 'restaurant_not_found' });
-  res.json(publicPayload(restaurant));
+publicRouter.get('/restaurant/:slug', async (req, res, next) => {
+  try {
+    const restaurant = await getRestaurantBySlug(req.params.slug);
+    if (!restaurant) return res.status(404).json({ error: 'restaurant_not_found' });
+    res.json(await publicPayload(restaurant));
+  } catch (error) {
+    next(error);
+  }
 });
 
 publicRouter.post('/restaurant/:slug/chat', async (req, res, next) => {
   try {
-    const restaurant = getRestaurantBySlug(req.params.slug);
+    const restaurant = await getRestaurantBySlug(req.params.slug);
     if (!restaurant) return res.status(404).json({ error: 'restaurant_not_found' });
 
     const message = String(req.body?.message ?? '').trim();
@@ -72,17 +80,19 @@ publicRouter.post('/restaurant/:slug/chat', async (req, res, next) => {
     const sessionId = String(req.body?.sessionId ?? '').trim() || crypto.randomUUID();
 
     // One conversation row per browser session, so the dashboard can count chats.
-    db.prepare(
-      'INSERT OR IGNORE INTO conversations (restaurant_id, session_id) VALUES (?, ?)',
-    ).run(restaurant.id, sessionId);
-    const conversation = db
+    await db
+      .prepare(
+        'INSERT INTO conversations (restaurant_id, session_id) VALUES (?, ?) ON CONFLICT (restaurant_id, session_id) DO NOTHING',
+      )
+      .run(restaurant.id, sessionId);
+    const conversation = await db
       .prepare('SELECT * FROM conversations WHERE restaurant_id = ? AND session_id = ?')
       .get(restaurant.id, sessionId);
 
-    const menu = getMenuItems(restaurant.id); // includes unavailable items on purpose
-    const hours = getHours(restaurant.id);
-    const faqs = getFaqs(restaurant.id);
-    const history = getRecentMessages(conversation.id, 8);
+    const menu = await getMenuItems(restaurant.id); // includes unavailable items on purpose
+    const hours = await getHours(restaurant.id);
+    const faqs = await getFaqs(restaurant.id);
+    const history = await getRecentMessages(conversation.id, 8);
 
     const answer = await answerQuestion({
       restaurant,
@@ -97,8 +107,8 @@ publicRouter.post('/restaurant/:slug/chat', async (req, res, next) => {
       `INSERT INTO messages (conversation_id, restaurant_id, role, content, question_key, source)
        VALUES (?, ?, ?, ?, ?, ?)`,
     );
-    insertMessage.run(conversation.id, restaurant.id, 'user', message, questionKey(message), null);
-    insertMessage.run(conversation.id, restaurant.id, 'assistant', answer.text, null, answer.source);
+    await insertMessage.run(conversation.id, restaurant.id, 'user', message, questionKey(message), null);
+    await insertMessage.run(conversation.id, restaurant.id, 'assistant', answer.text, null, answer.source);
 
     res.json({ reply: answer.text, source: answer.source, sessionId });
   } catch (error) {
