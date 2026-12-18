@@ -2,6 +2,9 @@
 
 An AI assistant for a small restaurant or café.
 
+**Live:** https://restaurant-ai-chatbot-six.vercel.app — the chat page is the front door, and the
+owner dashboard is at `/owner` (demo login: `owner@cafenoor.test` / `demo1234`).
+
 Customers open the website, ask "are you open now?", "how much is the flat white?" or "بتوصلوا؟", and
 the assistant answers from the restaurant's own menu, opening hours and FAQ. The owner logs into a
 dashboard, keeps that data up to date, and sees which questions customers actually ask.
@@ -29,7 +32,7 @@ dashboard, keeps that data up to date, and sees which questions customers actual
 
 | Part      | What it uses                                                    |
 | --------- | --------------------------------------------------------------- |
-| Backend   | Node.js, Express, SQLite through `better-sqlite3`                |
+| Backend   | Node.js, Express, Postgres (Neon, free tier)                     |
 | Frontend  | React 18, Vite, plain CSS                                        |
 | Auth      | `scrypt` password hashing and random token sessions, both built into Node |
 | AI        | Any OpenAI-compatible chat completions API (OpenAI, Groq, Together, a local model) |
@@ -87,7 +90,7 @@ Groq (`https://api.groq.com/openai/v1`) or a model running on your own machine.
 
 ## How an answer is built
 
-1. The server loads the restaurant's menu, opening hours and FAQ from SQLite.
+1. The server loads the restaurant's menu, opening hours and FAQ from Postgres.
 2. `server/src/assistant/context.js` turns those rows into a plain text block.
 3. With a key, `llm.js` sends that block with a short system prompt: answer only from this data, never
    invent, keep it short, reply in the customer's language.
@@ -106,7 +109,7 @@ tabletalk/
 ├── server/
 │   ├── src/
 │   │   ├── index.js        Express app, mounts the routes, serves the built client
-│   │   ├── db.js           opens SQLite and creates the tables
+│   │   ├── db.js           opens the database and creates the tables
 │   │   ├── schema.js       the SQL schema
 │   │   ├── seed.js         the Café Noor demo data
 │   │   ├── auth.js         password hashing, sessions, the auth middleware
@@ -116,7 +119,6 @@ tabletalk/
 │   │   ├── routes/public.js  what the chat page calls
 │   │   ├── routes/owner.js   login and everything the dashboard edits
 │   │   └── assistant/      context.js, llm.js, fallback.js, index.js
-│   └── data/               the SQLite file lives here (created at runtime)
 └── client/
     └── src/
         ├── pages/          ChatPage, LoginPage, DashboardPage
@@ -190,7 +192,7 @@ messages with it.
 ## Limits (this is a demo, not a finished product)
 
 - One restaurant per database in the UI. The data model is ready for more, the pages are not.
-- Sessions are stored in SQLite with a seven day expiry. There is no email verification, no password
+- Sessions are stored in the database with a seven day expiry. There is no email verification, no password
   reset and no rate limiting on login. Add those before putting it on the public internet.
 - The chat has a 500 character limit per message and no spam protection.
 - The keyword engine is intentionally simple word matching. It handles the common questions well and
@@ -208,6 +210,16 @@ messages with it.
 ## Tests
 
 There are no automated tests. The flows were checked by hand: the owner login, editing a menu item and seeing it on the chat side, a question the data answers, and a question it does not know.
+
+## Deployment
+
+The app runs on Vercel as one project with two services: the Express API answers under `/api`
+and the built React client serves everything else, both from a free Neon Postgres database.
+`vercel.json` at the repository root declares the two services.
+
+Known limitation: opening a client route directly, such as `/owner` typed into the address bar,
+returns a 404 from the host. The app's own navigation works, so the dashboard is reachable by
+clicking through from the chat page, and the fix is a rewrite on the client service.
 
 ## How this was built
 
