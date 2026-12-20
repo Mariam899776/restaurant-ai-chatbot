@@ -225,11 +225,3 @@ and the built React client serves everything else, both from a free Neon Postgre
 The client is a single-page app, so the host rewrites any path that is not a file to
 `index.html` and the app's own router decides what to show. That is what makes a direct link to
 `/owner` work as well as clicking through from the chat page.
-
-## How this was built
-
-I chose the idea, wrote the requirements and decided what shipped.
-An AI assistant wrote a large part of the code with me, including most of the first drafts.
-I reviewed every file, ran the app and the tests, and fixed what broke.
-When something did not match what I wanted, I changed it or had it redone.
-The limits above are things I ran into while testing, not guesses.
