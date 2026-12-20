@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { db } from '../db.js';
-import { createSession, deleteSession, requireOwner, verifyPassword } from '../auth.js';
+import { createSession, deleteSession, hashPassword, requireOwner, verifyPassword } from '../auth.js';
 import { getFaqs, getHours, getMenuItems, getRestaurantById } from '../store.js';
 import { clearAttempts, clientIp, tooManyAttempts } from '../rate-limit.js';
 
@@ -74,6 +74,25 @@ ownerRouter.post('/login', async (req, res) => {
       currency: restaurant.currency,
     },
   });
+});
+
+// The owner changes their own password here: the current one is verified against the
+// stored hash on the server, so a borrowed session alone cannot lock the real owner out.
+ownerRouter.post('/change-password', requireOwner, async (req, res) => {
+  const current = String(req.body?.current_password ?? '');
+  const next = String(req.body?.new_password ?? '');
+  if (!current) return res.status(400).json({ error: 'current_password_required' });
+  if (next.length < 8 || next.length > 100) {
+    return res.status(400).json({ error: 'password_length', message: 'Use at least 8 characters.' });
+  }
+  const owner = await db.prepare('SELECT * FROM owners WHERE id = ?').get(req.owner.owner_id);
+  if (!owner || !verifyPassword(current, owner.password_hash)) {
+    return res.status(400).json({ error: 'wrong_password' });
+  }
+  await db.prepare('UPDATE owners SET password_hash = ? WHERE id = ?').run(hashPassword(next), owner.id);
+  // Every other session ends with the old password; this one stays signed in.
+  await db.prepare('DELETE FROM sessions WHERE owner_id = ? AND token != ?').run(owner.id, String((req.headers.authorization || '').replace('Bearer ', '').trim()));
+  res.json({ ok: true });
 });
 
 ownerRouter.post('/logout', requireOwner, async (req, res) => {

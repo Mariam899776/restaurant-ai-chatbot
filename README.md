@@ -3,7 +3,9 @@
 An AI assistant for a small restaurant or café.
 
 **Live:** https://restaurant-ai-chatbot-six.vercel.app — the chat page is the front door, and the
-owner dashboard is at `/owner` (demo login, a demo account: `owner@cafenoor.test` / `demo1234`).
+owner dashboard is at `/owner/login`. The owner account is created when the database is seeded, and
+its password is never written into this repository: set `OWNER_PASSWORD` before seeding, or read the
+one-time password the seed prints. You can change it from the Password tab once you are signed in.
 
 Customers open the website, ask "are you open now?", "how much is the flat white?" or "بتوصلوا؟", and
 the assistant answers from the restaurant's own menu, opening hours and FAQ. The owner logs into a
@@ -60,8 +62,11 @@ Open <http://localhost:5173>. The owner dashboard is at <http://localhost:5173/o
 
 ```
 email:    owner@cafenoor.test
-password: demo1234
+password: whatever you set as OWNER_PASSWORD, or the one-time password printed by `npm run seed`
 ```
+
+The seed never ships a fixed password: with `OWNER_PASSWORD` unset it generates a random one and
+prints it once, and stores only its scrypt hash.
 
 To run everything from one server instead (the way you would put it on a host):
 

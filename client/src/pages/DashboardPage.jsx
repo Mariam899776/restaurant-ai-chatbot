@@ -4,6 +4,7 @@ import Brand from '../components/Brand.jsx';
 import FaqEditor from '../components/FaqEditor.jsx';
 import HoursEditor from '../components/HoursEditor.jsx';
 import MenuEditor from '../components/MenuEditor.jsx';
+import PasswordEditor from '../components/PasswordEditor.jsx';
 import TopQuestions from '../components/TopQuestions.jsx';
 import { getToken, request, setToken } from '../api.js';
 
@@ -12,6 +13,7 @@ const TABS = [
   { key: 'hours', label: 'Hours' },
   { key: 'faqs', label: 'Answers' },
   { key: 'questions', label: 'Questions' },
+  { key: 'password', label: 'Password' },
 ];
 
 export default function DashboardPage() {
@@ -107,6 +109,7 @@ export default function DashboardPage() {
         {tab === 'hours' && <HoursEditor notify={notify} />}
         {tab === 'faqs' && <FaqEditor notify={notify} />}
         {tab === 'questions' && <TopQuestions overview={overview} />}
+        {tab === 'password' && <PasswordEditor notify={notify} />}
       </main>
 
       {toast && <div className="toast">{toast}</div>}

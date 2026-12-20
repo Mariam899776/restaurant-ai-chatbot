@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import './env.js';
 import { db, ready } from './db.js';
 import { hashPassword } from './auth.js';
@@ -9,8 +10,10 @@ import { questionKey } from './text.js';
  */
 
 const SLUG = 'cafe-noor';
-const OWNER_EMAIL = 'owner@cafenoor.test';
-const OWNER_PASSWORD = 'demo1234';
+const OWNER_EMAIL = process.env.OWNER_EMAIL || 'owner@cafenoor.test';
+// A fresh deployment gets a password nobody else knows: OWNER_PASSWORD if it is set,
+// otherwise a random one printed once to the server log. Nothing is baked into the code.
+const OWNER_PASSWORD = process.env.OWNER_PASSWORD || crypto.randomBytes(12).toString('base64url');
 
 const MENU = [
   { name: 'Flat White', price: 55, category: 'Coffee', description: 'Double espresso with steamed milk.' },
@@ -137,7 +140,12 @@ async function seed() {
   }
 
   console.log('Seeded Café Noor (restaurant id %d).', restaurantId);
-  console.log(`  Owner login:  ${OWNER_EMAIL} / ${OWNER_PASSWORD}`);
+  if (process.env.OWNER_PASSWORD) {
+    console.log(`  Owner login:  ${OWNER_EMAIL} (password from OWNER_PASSWORD)`);
+  } else {
+    console.log(`  Owner login:  ${OWNER_EMAIL} / ${OWNER_PASSWORD}`);
+    console.log('  This password is printed once and stored only as a hash. Change it after signing in.');
+  }
   console.log(`  Menu items:   ${MENU.length}`);
   console.log(`  FAQ entries:  ${FAQS.length}`);
   console.log(`  Sample chats: ${SAMPLE_CHATS.length}`);

@@ -32,12 +32,6 @@ export default function LoginPage() {
     }
   }
 
-  function useDemoLogin() {
-    setEmail('owner@cafenoor.test');
-    setPassword('demo1234');
-    setError('');
-  }
-
   return (
     <div className="page page-centered">
       <div className="login-wrap">
@@ -53,7 +47,7 @@ export default function LoginPage() {
                 type="email"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
-                placeholder="owner@cafenoor.test"
+                placeholder="you@yourcafe.com"
                 autoComplete="username"
                 required
               />
@@ -77,16 +71,6 @@ export default function LoginPage() {
               {busy ? 'Signing in...' : 'Sign in'}
             </button>
           </form>
-
-          <div className="demo-hint">
-            <p>
-              <strong>Demo account</strong>
-              <span>owner@cafenoor.test / demo1234</span>
-            </p>
-            <button type="button" className="btn btn-quiet" onClick={useDemoLogin}>
-              Fill demo login
-            </button>
-          </div>
         </div>
 
         <Link to="/" className="back-link">
